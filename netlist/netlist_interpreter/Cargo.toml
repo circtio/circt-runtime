@@ -1,9 +1,9 @@
 [package]
-name = "sim_cpu_native"
+name = "netlist_interpreter"
 version = "0.1.0"
 edition = "2021"
 authors = ["RHDL Team"]
-description = "High-performance gate-level netlist simulator with Ruby bindings"
+description = "High-performance gate-level netlist interpreter with Ruby bindings"
 license = "MIT"
 
 [lib]
