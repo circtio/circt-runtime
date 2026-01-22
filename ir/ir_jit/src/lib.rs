@@ -773,7 +773,7 @@ fn u64_to_ruby(ruby: &Ruby, value: u64) -> Value {
     }
 }
 
-#[magnus::wrap(class = "RHDL::Codegen::CIRCT::FirrtlJit")]
+#[magnus::wrap(class = "RHDL::Codegen::CIRCT::RtlJit")]
 struct RubyJitSim {
     sim: RefCell<JitRtlSimulator>,
 }
@@ -935,7 +935,7 @@ fn init(ruby: &Ruby) -> Result<(), Error> {
     let codegen = rhdl.define_module("Codegen")?;
     let circt = codegen.define_module("CIRCT")?;
 
-    let class = circt.define_class("FirrtlJit", ruby.class_object())?;
+    let class = circt.define_class("RtlJit", ruby.class_object())?;
 
     class.define_singleton_method("new", magnus::function!(RubyJitSim::new, 1))?;
     class.define_method("poke", method!(RubyJitSim::poke, 2))?;
@@ -959,7 +959,7 @@ fn init(ruby: &Ruby) -> Result<(), Error> {
     class.define_method("poke_by_idx", method!(RubyJitSim::poke_by_idx, 2))?;
     class.define_method("peek_by_idx", method!(RubyJitSim::peek_by_idx, 1))?;
 
-    circt.const_set("FIRRTL_JIT_AVAILABLE", true)?;
+    circt.const_set("RTL_JIT_AVAILABLE", true)?;
 
     Ok(())
 }

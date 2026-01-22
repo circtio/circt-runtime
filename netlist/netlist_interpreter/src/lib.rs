@@ -560,13 +560,13 @@ impl RubyNetlistSim {
 
 #[magnus::init]
 fn init(ruby: &Ruby) -> Result<(), Error> {
-    // Define module path: RHDL::Codegen::Structure
+    // Define module path: RHDL::Codegen::Netlist
     let rhdl = ruby.define_module("RHDL")?;
     let codegen = rhdl.define_module("Codegen")?;
-    let structure = codegen.define_module("Structure")?;
+    let netlist = codegen.define_module("Netlist")?;
 
-    // Define class RHDL::Codegen::Structure::NetlistInterpreter
-    let class = structure.define_class("NetlistInterpreter", ruby.class_object())?;
+    // Define class RHDL::Codegen::Netlist::NetlistInterpreter
+    let class = netlist.define_class("NetlistInterpreter", ruby.class_object())?;
 
     class.define_singleton_method("new", magnus::function!(RubyNetlistSim::new, 2))?;
     class.define_method("poke", method!(RubyNetlistSim::poke, 2))?;
@@ -585,7 +585,7 @@ fn init(ruby: &Ruby) -> Result<(), Error> {
     class.define_method("native?", method!(RubyNetlistSim::native, 0))?;
 
     // Set constant to indicate native extension is available
-    structure.const_set("NETLIST_INTERPRETER_AVAILABLE", true)?;
+    netlist.const_set("NETLIST_INTERPRETER_AVAILABLE", true)?;
 
     Ok(())
 }

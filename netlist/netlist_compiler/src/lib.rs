@@ -848,9 +848,9 @@ impl RubyNetlistCompiler {
 fn init(ruby: &Ruby) -> Result<(), Error> {
     let rhdl = ruby.define_module("RHDL")?;
     let codegen = rhdl.define_module("Codegen")?;
-    let structure = codegen.define_module("Structure")?;
+    let netlist = codegen.define_module("Netlist")?;
 
-    let class = structure.define_class("NetlistCompiler", ruby.class_object())?;
+    let class = netlist.define_class("NetlistCompiler", ruby.class_object())?;
 
     class.define_singleton_method("new", magnus::function!(RubyNetlistCompiler::new, 2))?;
     class.define_method("compile", method!(RubyNetlistCompiler::compile, 0))?;
@@ -874,8 +874,8 @@ fn init(ruby: &Ruby) -> Result<(), Error> {
 
     // Export detected SIMD capability
     let detected = SimdWidth::detect();
-    structure.const_set("NETLIST_COMPILER_AVAILABLE", true)?;
-    structure.const_set("NETLIST_COMPILER_SIMD", match detected {
+    netlist.const_set("NETLIST_COMPILER_AVAILABLE", true)?;
+    netlist.const_set("NETLIST_COMPILER_SIMD", match detected {
         SimdWidth::Scalar => "scalar",
         SimdWidth::Avx2 => "avx2",
         SimdWidth::Avx512 => "avx512",

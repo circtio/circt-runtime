@@ -1,5 +1,5 @@
 [package]
-name = "firrtl_interpreter"
+name = "rtl_interpreter"
 version = "0.1.0"
 edition = "2021"
 authors = ["RHDL Team"]

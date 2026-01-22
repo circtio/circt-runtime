@@ -415,9 +415,9 @@ impl RubyNetlistJit {
 fn init(ruby: &Ruby) -> Result<(), Error> {
     let rhdl = ruby.define_module("RHDL")?;
     let codegen = rhdl.define_module("Codegen")?;
-    let structure = codegen.define_module("Structure")?;
+    let netlist = codegen.define_module("Netlist")?;
 
-    let class = structure.define_class("NetlistJit", ruby.class_object())?;
+    let class = netlist.define_class("NetlistJit", ruby.class_object())?;
 
     class.define_singleton_method("new", magnus::function!(RubyNetlistJit::new, 2))?;
     class.define_method("poke", method!(RubyNetlistJit::poke, 2))?;
@@ -435,7 +435,7 @@ fn init(ruby: &Ruby) -> Result<(), Error> {
     class.define_method("stats", method!(RubyNetlistJit::stats, 0))?;
     class.define_method("native?", method!(RubyNetlistJit::native, 0))?;
 
-    structure.const_set("NETLIST_JIT_AVAILABLE", true)?;
+    netlist.const_set("NETLIST_JIT_AVAILABLE", true)?;
 
     Ok(())
 }

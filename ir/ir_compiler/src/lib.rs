@@ -1005,12 +1005,12 @@ pub extern "C" fn run_cpu_cycles(
 }
 
 /// Ruby wrapper using RefCell for interior mutability
-#[magnus::wrap(class = "FirrtlCompiler")]
-struct RubyFirrtlCompiler {
+#[magnus::wrap(class = "RtlCompiler")]
+struct RubyRtlCompiler {
     sim: RefCell<SimulatorState>,
 }
 
-impl RubyFirrtlCompiler {
+impl RubyRtlCompiler {
     fn new(json: String) -> Result<Self, Error> {
         let ruby = unsafe { Ruby::get_unchecked() };
         let sim = SimulatorState::new(&json)
@@ -1162,30 +1162,30 @@ impl RubyFirrtlCompiler {
 
 #[magnus::init]
 fn init(ruby: &Ruby) -> Result<(), Error> {
-    let class = ruby.define_class("FirrtlCompiler", ruby.class_object())?;
+    let class = ruby.define_class("RtlCompiler", ruby.class_object())?;
 
-    class.define_singleton_method("new", magnus::function!(RubyFirrtlCompiler::new, 1))?;
-    class.define_method("compile", method!(RubyFirrtlCompiler::compile, 0))?;
-    class.define_method("compiled?", method!(RubyFirrtlCompiler::is_compiled, 0))?;
-    class.define_method("generated_code", method!(RubyFirrtlCompiler::generated_code, 0))?;
-    class.define_method("signal_count", method!(RubyFirrtlCompiler::signal_count, 0))?;
-    class.define_method("reg_count", method!(RubyFirrtlCompiler::reg_count, 0))?;
-    class.define_method("poke", method!(RubyFirrtlCompiler::poke, 2))?;
-    class.define_method("peek", method!(RubyFirrtlCompiler::peek, 1))?;
-    class.define_method("evaluate", method!(RubyFirrtlCompiler::evaluate, 0))?;
-    class.define_method("tick", method!(RubyFirrtlCompiler::tick, 0))?;
-    class.define_method("reset", method!(RubyFirrtlCompiler::reset, 0))?;
-    class.define_method("load_rom", method!(RubyFirrtlCompiler::load_rom, 1))?;
-    class.define_method("load_ram", method!(RubyFirrtlCompiler::load_ram, 2))?;
-    class.define_method("read_ram", method!(RubyFirrtlCompiler::read_ram, 2))?;
-    class.define_method("write_ram", method!(RubyFirrtlCompiler::write_ram, 2))?;
-    class.define_method("run_cpu_cycles", method!(RubyFirrtlCompiler::run_cpu_cycles, 3))?;
-    class.define_method("input_names", method!(RubyFirrtlCompiler::input_names, 0))?;
-    class.define_method("output_names", method!(RubyFirrtlCompiler::output_names, 0))?;
-    class.define_method("stats", method!(RubyFirrtlCompiler::stats, 0))?;
-    class.define_method("native?", method!(RubyFirrtlCompiler::native, 0))?;
+    class.define_singleton_method("new", magnus::function!(RubyRtlCompiler::new, 1))?;
+    class.define_method("compile", method!(RubyRtlCompiler::compile, 0))?;
+    class.define_method("compiled?", method!(RubyRtlCompiler::is_compiled, 0))?;
+    class.define_method("generated_code", method!(RubyRtlCompiler::generated_code, 0))?;
+    class.define_method("signal_count", method!(RubyRtlCompiler::signal_count, 0))?;
+    class.define_method("reg_count", method!(RubyRtlCompiler::reg_count, 0))?;
+    class.define_method("poke", method!(RubyRtlCompiler::poke, 2))?;
+    class.define_method("peek", method!(RubyRtlCompiler::peek, 1))?;
+    class.define_method("evaluate", method!(RubyRtlCompiler::evaluate, 0))?;
+    class.define_method("tick", method!(RubyRtlCompiler::tick, 0))?;
+    class.define_method("reset", method!(RubyRtlCompiler::reset, 0))?;
+    class.define_method("load_rom", method!(RubyRtlCompiler::load_rom, 1))?;
+    class.define_method("load_ram", method!(RubyRtlCompiler::load_ram, 2))?;
+    class.define_method("read_ram", method!(RubyRtlCompiler::read_ram, 2))?;
+    class.define_method("write_ram", method!(RubyRtlCompiler::write_ram, 2))?;
+    class.define_method("run_cpu_cycles", method!(RubyRtlCompiler::run_cpu_cycles, 3))?;
+    class.define_method("input_names", method!(RubyRtlCompiler::input_names, 0))?;
+    class.define_method("output_names", method!(RubyRtlCompiler::output_names, 0))?;
+    class.define_method("stats", method!(RubyRtlCompiler::stats, 0))?;
+    class.define_method("native?", method!(RubyRtlCompiler::native, 0))?;
 
-    ruby.define_global_const("FIRRTL_COMPILER_AVAILABLE", true)?;
+    ruby.define_global_const("RTL_COMPILER_AVAILABLE", true)?;
 
     Ok(())
 }
