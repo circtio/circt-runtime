@@ -1,9 +1,9 @@
 [package]
-name = "rtl_interpreter"
+name = "ir_interpreter"
 version = "0.1.0"
 edition = "2021"
 authors = ["RHDL Team"]
-description = "Bytecode-based RTL interpreter for FIRRTL/Behavior IR with Ruby bindings"
+description = "Bytecode-based IR interpreter for Behavior IR with Ruby bindings"
 license = "MIT"
 
 [lib]
