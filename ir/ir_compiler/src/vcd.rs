@@ -59,6 +59,9 @@ pub struct VcdTracer {
     /// File writer (for Streaming mode)
     file_writer: Option<BufWriter<File>>,
 
+    /// Incremental VCD content generated since last drain
+    live_chunk: String,
+
     /// Whether the VCD header has been written
     header_written: bool,
 
@@ -76,6 +79,16 @@ pub struct VcdTracer {
 }
 
 impl VcdTracer {
+    #[cfg(not(target_arch = "wasm32"))]
+    fn current_instant() -> Option<Instant> {
+        Some(Instant::now())
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn current_instant() -> Option<Instant> {
+        None
+    }
+
     /// Create a new VCD tracer
     pub fn new() -> Self {
         Self {
@@ -89,6 +102,7 @@ impl VcdTracer {
             vcd_ids: Vec::new(),
             changes: Vec::new(),
             file_writer: None,
+            live_chunk: String::new(),
             header_written: false,
             timescale: "1ns".to_string(),
             module_name: "top".to_string(),
@@ -194,8 +208,9 @@ impl VcdTracer {
     pub fn start(&mut self) {
         self.enabled = true;
         self.time = 0;
-        self.start_instant = Some(Instant::now());
+        self.start_instant = Self::current_instant();
         self.header_written = false;
+        self.live_chunk.clear();
 
         // If no signals specified, trace all
         if self.traced_signals.is_empty() {
@@ -256,27 +271,35 @@ impl VcdTracer {
         let traced_signals = &self.traced_signals;
         let prev_values = &self.prev_values;
 
-        let indices_to_update: Vec<(usize, u64)> = signals.iter().enumerate()
+        let indices_to_update: Vec<(usize, u64)> = signals
+            .iter()
+            .enumerate()
             .filter(|&(idx, &val)| {
-                (traced_signals.is_empty() || traced_signals.contains(&idx)) &&
-                idx < prev_values.len() &&
-                val != prev_values[idx]
+                (traced_signals.is_empty() || traced_signals.contains(&idx))
+                    && idx < prev_values.len()
+                    && val != prev_values[idx]
             })
             .map(|(idx, &val)| (idx, val))
             .collect();
 
         // Now update prev_values and build changes
-        let changes: Vec<SignalChange> = indices_to_update.iter()
+        let changes: Vec<SignalChange> = indices_to_update
+            .iter()
             .map(|&(idx, val)| {
                 self.prev_values[idx] = val;
-                SignalChange { time, signal_idx: idx, value: val }
+                SignalChange {
+                    time,
+                    signal_idx: idx,
+                    value: val,
+                }
             })
             .collect();
 
         if !changes.is_empty() {
             match self.mode {
                 TraceMode::Buffer => {
-                    self.changes.extend(changes);
+                    self.changes.extend(changes.clone());
+                    self.write_changes(&changes);
                 }
                 TraceMode::Streaming => {
                     self.write_changes(&changes);
@@ -307,6 +330,11 @@ impl VcdTracer {
         self.changes.len()
     }
 
+    /// Drain live VCD text generated since the last call
+    pub fn take_live_chunk(&mut self) -> String {
+        std::mem::take(&mut self.live_chunk)
+    }
+
     /// Write VCD header
     fn write_header(&mut self) {
         if self.header_written {
@@ -326,7 +354,10 @@ impl VcdTracer {
                 let vcd_id = &self.vcd_ids[idx];
                 // Sanitize name for VCD (replace problematic chars)
                 let safe_name = name.replace(".", "_").replace("[", "_").replace("]", "");
-                header.push_str(&format!("$var wire {} {} {} $end\n", width, vcd_id, safe_name));
+                header.push_str(&format!(
+                    "$var wire {} {} {} $end\n",
+                    width, vcd_id, safe_name
+                ));
             }
         }
 
@@ -357,6 +388,7 @@ impl VcdTracer {
             }
         }
 
+        self.live_chunk.push_str(&header);
         self.header_written = true;
     }
 
@@ -372,13 +404,36 @@ impl VcdTracer {
                     last_time = Some(change.time);
                 }
 
-                let width = self.signal_widths.get(change.signal_idx).copied().unwrap_or(1);
+                let width = self
+                    .signal_widths
+                    .get(change.signal_idx)
+                    .copied()
+                    .unwrap_or(1);
                 let vcd_id = &self.vcd_ids[change.signal_idx];
                 output.push_str(&Self::format_value(change.value, width, vcd_id));
                 output.push('\n');
             }
 
             let _ = writer.write_all(output.as_bytes());
+            self.live_chunk.push_str(&output);
+        } else {
+            let mut output = String::new();
+            let mut last_time: Option<u64> = None;
+            for change in changes {
+                if last_time != Some(change.time) {
+                    output.push_str(&format!("#{}\n", change.time));
+                    last_time = Some(change.time);
+                }
+                let width = self
+                    .signal_widths
+                    .get(change.signal_idx)
+                    .copied()
+                    .unwrap_or(1);
+                let vcd_id = &self.vcd_ids[change.signal_idx];
+                output.push_str(&Self::format_value(change.value, width, vcd_id));
+                output.push('\n');
+            }
+            self.live_chunk.push_str(&output);
         }
     }
 
@@ -407,7 +462,10 @@ impl VcdTracer {
                 let width = self.signal_widths.get(idx).copied().unwrap_or(1);
                 let vcd_id = &self.vcd_ids[idx];
                 let safe_name = name.replace(".", "_").replace("[", "_").replace("]", "");
-                vcd.push_str(&format!("$var wire {} {} {} $end\n", width, vcd_id, safe_name));
+                vcd.push_str(&format!(
+                    "$var wire {} {} {} $end\n",
+                    width, vcd_id, safe_name
+                ));
             }
         }
 
@@ -437,7 +495,11 @@ impl VcdTracer {
                 last_time = Some(change.time);
             }
 
-            let width = self.signal_widths.get(change.signal_idx).copied().unwrap_or(1);
+            let width = self
+                .signal_widths
+                .get(change.signal_idx)
+                .copied()
+                .unwrap_or(1);
             let vcd_id = &self.vcd_ids[change.signal_idx];
             vcd.push_str(&Self::format_value(change.value, width, vcd_id));
             vcd.push('\n');
@@ -457,6 +519,7 @@ impl VcdTracer {
         self.changes.clear();
         self.time = 0;
         self.header_written = false;
+        self.live_chunk.clear();
     }
 
     /// Get statistics about the trace
