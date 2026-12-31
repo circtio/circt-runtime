@@ -15,11 +15,24 @@ fn edge(session: &mut Session<'_>) -> Result<(), String> {
 fn main() -> Result<(), Box<dyn Error>> {
     let mut args = env::args_os().skip(1).peekable();
     let compile = args.next_if(|arg| arg == "--compile").is_some();
+    let expected_kind = if args.next_if(|arg| arg == "--expect-kind").is_some() {
+        Some(
+            args.next()
+                .ok_or("missing backend kind")?
+                .to_string_lossy()
+                .parse::<u32>()?,
+        )
+    } else {
+        None
+    };
     let library = args
         .next()
         .ok_or("provide the path of a trusted IR backend")?;
     // SAFETY: supply only the IR libraries built in this workspace.
     let backend = unsafe { Backend::load(library)? };
+    if let Some(kind) = expected_kind {
+        assert_eq!(backend.kind(), Some(kind), "wrong native engine");
+    }
     let bytes = match args.next() {
         Some(file) => fs::read(file)?,
         None => include_bytes!("../test/register.rhdp").to_vec(),

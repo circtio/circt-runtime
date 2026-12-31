@@ -11,6 +11,7 @@ if (reference) {
 }
 
 const sim = new WebAssembly.Instance(module).exports;
+assert.equal(sim.sim_backend_kind, undefined, 'native backend identity must not change the browser ABI');
 const plan = readFileSync(new URL('register.rhdp', import.meta.url));
 const bytes = plan.length + 20;
 const ptr = sim.sim_wasm_alloc(bytes);

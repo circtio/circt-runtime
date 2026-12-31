@@ -1927,6 +1927,13 @@ unsafe fn take_owned_c_string(ptr: *mut c_char) -> Option<String> {
     Some(text)
 }
 
+/// Identify this native engine before creating a simulation context.
+#[cfg(not(target_arch = "wasm32"))]
+#[no_mangle]
+pub extern "C" fn sim_backend_kind() -> u32 {
+    2
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn sim_create(
     json: *const c_char,

@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, codex/native-core]
   pull_request:
   workflow_dispatch:
 
@@ -32,10 +32,13 @@ jobs:
           cargo build --locked --workspace
           cargo test --locked -p circt-gates --features jit
           cargo test --locked -p circt-gates --features compiler
-          cargo run --locked --example check -- target/debug/libir_interpreter.so
-          cargo run --locked --example check -- target/debug/libir_jit.so
-          cargo run --locked --example check -- --compile target/debug/libir_compiler.so
+          cargo run --locked --example check -- --expect-kind 1 target/debug/libir_interpreter.so
+          cargo run --locked --example check -- --expect-kind 2 target/debug/libir_jit.so
+          cargo run --locked --example check -- --compile --expect-kind 3 target/debug/libir_compiler.so
       - name: Run the same register in WebAssembly
         run: |
           cargo build --locked -p circt-wasm --release --target wasm32-unknown-unknown
           node test/wasm.mjs target/wasm32-unknown-unknown/release/circt_wasm.wasm
+          target/debug/aot_codegen test/register.rhdp "$RUNNER_TEMP/register.rs"
+          RHDL_AOT_SOURCE="$RUNNER_TEMP/register.rs" cargo build --locked -p circt-compiler --lib --features aot --release --target wasm32-unknown-unknown
+          node test/wasm.mjs target/wasm32-unknown-unknown/release/ir_compiler.wasm

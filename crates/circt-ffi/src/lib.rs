@@ -40,17 +40,25 @@ pub enum Operation {
     Compile = 9,
 }
 
+// SAFETY: if exported, sim_backend_kind must implement uint32_t(void).
+unsafe fn read_kind(library: &Library) -> Option<u32> {
+    type Kind = unsafe extern "C" fn() -> u32;
+    let identify = unsafe { library.get::<Kind>(b"sim_backend_kind") }.ok()?;
+    Some(unsafe { identify() })
+}
+
 pub struct Backend {
     create: Create,
     destroy: Destroy,
     free_error: FreeError,
     signal: Signal,
     exec: Exec,
+    kind: Option<u32>,
     _library: Library,
 }
 
 impl Backend {
-    /// Load a trusted simulator. Missing symbols are reported before creation.
+    /// Load a trusted simulator. Missing required symbols are reported before creation.
     ///
     /// # Safety
     /// The library, including its initializers, must be trusted and provide
@@ -67,9 +75,17 @@ impl Backend {
                 destroy: *library.get(b"sim_destroy")?,
                 free_error: *library.get(b"sim_free_error")?,
                 exec: *library.get(b"sim_exec")?,
+                kind: read_kind(&library),
                 _library: library,
             })
         }
+    }
+
+    /// Engine ID reported by the native library before a context is created.
+    /// The interpreter reports 1, JIT 2 and compiler 3. Older libraries
+    /// without the optional symbol report None.
+    pub fn kind(&self) -> Option<u32> {
+        self.kind
     }
 
     pub fn create(&self, plan: &Plan<'_>, sub_cycles: u32) -> Result<Context<'_>, String> {
@@ -171,4 +187,12 @@ impl Context<'_> {
             _ => Err(message.unwrap_or_else(|| format!("Backend rejected {operation:?}"))),
         }
     }
+}
+
+#[cfg(all(test, unix))]
+#[test]
+fn missing_kind_is_compatible_with_previous_libraries() {
+    // This test executable provides no simulator identity export.
+    let library = libloading::os::unix::Library::this().into();
+    assert_eq!(unsafe { read_kind(&library) }, None);
 }

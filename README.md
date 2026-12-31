@@ -28,6 +28,24 @@ links compatibility paths to this repository. The [Ruby gem builders](https://gi
 expand the links into regular files using `ruby_sources.rb`. Publication to
 crates.io is disabled while the packages use local source dependencies.
 
+## Identify a loaded backend
+
+Native IR libraries export `uint32_t sim_backend_kind(void)`. A loader can
+check the engine before creating a context, even when the shared library
+has been renamed. The Rust API exposes the reported number through
+`circt_ffi::Backend::kind()`, also available on `circt_runtime::Backend`.
+
+| Engine | ID |
+| --- | --- |
+| Interpreter | 1 |
+| Cranelift JIT | 2 |
+| Compiler, including AOT builds | 3 |
+
+Earlier libraries without the symbol still load. Their Rust getter returns
+`None`. Callers that require a particular engine can reject a missing or
+unexpected ID. The existing `sim_get_caps` flags describe supported operations
+and do not change. The browser ABI has no backend identity export.
+
 ## Local checks
 
 Use Rust stable. From this repository, the first two commands test the
@@ -39,10 +57,13 @@ cargo test --locked --workspace
 cargo build --locked --workspace
 cargo test --locked -p circt-gates --features jit
 cargo test --locked -p circt-gates --features compiler
-cargo run --locked --example check -- target/debug/libir_interpreter.so
-cargo run --locked --example check -- target/debug/libir_jit.so
-cargo run --locked --example check -- --compile target/debug/libir_compiler.so
+cargo run --locked --example check -- --expect-kind 1 target/debug/libir_interpreter.so
+cargo run --locked --example check -- --expect-kind 2 target/debug/libir_jit.so
+cargo run --locked --example check -- --compile --expect-kind 3 target/debug/libir_compiler.so
 ```
+
+The `--expect-kind` option checks the library's identity before running the
+register. Omit it to exercise a legacy library.
 
 These examples use Linux library names. On macOS use a dylib suffix. Supply
 only trusted native libraries with the matching IR ABI. The example uses
@@ -55,7 +76,7 @@ The AOT path accepts generated code for one specific model.
 ```sh
 cargo run --locked -p circt-compiler --bin aot_codegen -- test/register.rhdp "$PWD/target/register.rs"
 RHDL_AOT_SOURCE="$PWD/target/register.rs" cargo build --locked -p circt-compiler --lib --features aot
-cargo run --locked --example check -- target/debug/libir_compiler.so
+cargo run --locked --example check -- --expect-kind 3 target/debug/libir_compiler.so
 ```
 
 With the `wasm32-unknown-unknown` target installed for Rust stable, Node.js
@@ -64,9 +85,13 @@ With the `wasm32-unknown-unknown` target installed for Rust stable, Node.js
 ```sh
 cargo build --locked -p circt-wasm --release --target wasm32-unknown-unknown
 node test/wasm.mjs target/wasm32-unknown-unknown/release/circt_wasm.wasm
+cargo run --locked -p circt-compiler --bin aot_codegen -- test/register.rhdp "$PWD/target/register.rs"
+RHDL_AOT_SOURCE="$PWD/target/register.rs" cargo build --locked -p circt-compiler --lib --features aot --release --target wasm32-unknown-unknown
+node test/wasm.mjs target/wasm32-unknown-unknown/release/ir_compiler.wasm
 ```
 
-Pass [the browser interpreter](https://github.com/circtio/circt-web/blob/main/assets/pkg/ir_interpreter.wasm)
+Pass the matching [browser interpreter](https://github.com/circtio/circt-web/blob/main/assets/pkg/ir_interpreter.wasm)
+or [AOT compiler](https://github.com/circtio/circt-web/blob/main/assets/pkg/ir_compiler.wasm)
 as an optional second file argument to compare the complete export list.
 With Ruby 3.3, `ruby test/layout.rb --standalone` additionally checks that
 the local Cargo targets and Ruby package sources stay inside this checkout.
