@@ -6,6 +6,8 @@ pub(super) fn statements(
     views: &[View],
     body: &[Json],
     guards: &mut Vec<Guard>,
+    layers: &HashSet<String>,
+    parent: &str,
 ) -> Result<()> {
     for stmt in body {
         let view = |key: &str| at(views, index(&stmt[key])?);
@@ -13,15 +15,36 @@ pub(super) fn statements(
         let mut execute = || -> Result<()> {
             match op {
                 "connect" => connect(machine, view("dst")?, Some(view("src")?), guards, false),
+                "define" => services::define_probe(machine, view("dst")?, view("src")?, guards),
+                "layer" => {
+                    let name = text(stmt, "name")?;
+                    check_name(name)?;
+                    let path = if parent.is_empty() {
+                        name.to_owned()
+                    } else {
+                        format!("{parent}.{name}")
+                    };
+                    if !layers.contains(&path) {
+                        return Err(Error::msg(format!("undeclared layer {path}")));
+                    }
+                    statements(machine, views, array(stmt, "body")?, guards, layers, &path)
+                }
                 "invalidate" => connect(machine, view("dst")?, None, guards, false),
                 "when" => {
                     let cond = view("cond")?.id()?;
                     guards.push(Guard::When(cond, true));
-                    statements(machine, views, array(stmt, "then")?, guards)?;
+                    statements(machine, views, array(stmt, "then")?, guards, layers, parent)?;
                     guards.pop();
                     if stmt.get("otherwise").is_some() {
                         guards.push(Guard::When(cond, false));
-                        statements(machine, views, array(stmt, "otherwise")?, guards)?;
+                        statements(
+                            machine,
+                            views,
+                            array(stmt, "otherwise")?,
+                            guards,
+                            layers,
+                            parent,
+                        )?;
                         guards.pop();
                     }
                     Ok(())

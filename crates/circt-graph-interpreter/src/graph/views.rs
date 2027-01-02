@@ -36,6 +36,7 @@ impl View {
     pub(super) fn map(&self, f: &mut impl FnMut(Id, bool) -> Result<View>) -> Result<View> {
         Ok(match self {
             Self::Scalar { slot, writable, .. } => f(*slot, *writable)?,
+            Self::Probe(data) => Self::Probe(Rc::new(data.map(f)?)),
             Self::Bundle(fields) => Self::Bundle(Rc::new(
                 fields
                     .iter()
@@ -54,29 +55,33 @@ impl View {
             _ => return Err(Error::msg("expected a hardware value")),
         })
     }
-    pub(super) fn register_slots(
+    pub(super) fn paired_slots(
         &self,
         init: Option<&View>,
         slots: &mut Vec<(Id, Option<Id>)>,
     ) -> Result<()> {
         match self {
-            Self::Scalar { slot, .. } => slots.push((*slot, init.map(View::id).transpose()?)),
+            Self::Scalar {
+                slot,
+                writable: true,
+                targets: None,
+            } => slots.push((*slot, init.map(View::id).transpose()?)),
             Self::Bundle(fields) => {
                 if init.is_some_and(|v| !matches!(v,View::Bundle(xs) if xs.len()==fields.len())) {
-                    return Err(Error::msg("reset value shape mismatch"));
+                    return Err(Error::msg("aggregate shape mismatch"));
                 }
                 for field in fields.iter() {
                     let value = init.map(|src| src.field(&field.name)).transpose()?;
-                    field.value.register_slots(value.as_ref(), slots)?;
+                    field.value.paired_slots(value.as_ref(), slots)?;
                 }
             }
             Self::Vector(values) => {
                 if init.is_some_and(|v| !matches!(v,View::Vector(xs) if xs.len()==values.len())) {
-                    return Err(Error::msg("reset value shape mismatch"));
+                    return Err(Error::msg("aggregate shape mismatch"));
                 }
                 for (i, v) in values.iter().enumerate() {
                     let value = init.map(|src| src.at(i)).transpose()?;
-                    v.register_slots(value.as_ref(), slots)?;
+                    v.paired_slots(value.as_ref(), slots)?;
                 }
             }
             _ => return Err(Error::msg("expected a hardware value")),
@@ -88,6 +93,7 @@ impl View {
 impl Builder<'_> {
     pub(super) fn remember_widths(&mut self, view: &View, mut field: usize) -> usize {
         match view {
+            View::Probe(data) => return self.remember_widths(data, field),
             View::Scalar { slot, .. } => {
                 if self.machine.types[*slot].width == INFER {
                     self.inferred
@@ -126,6 +132,19 @@ impl Builder<'_> {
             return Err(Error::msg("too many aggregate leaves"));
         }
         match text(decl, "kind")? {
+            "probe" => {
+                services::read_only(decl)?;
+                if let Some(layer) = decl.get("layer").and_then(Json::as_str) {
+                    if !self.layers.contains(layer) {
+                        return Err(Error::msg(format!("undeclared probe layer {layer}")));
+                    }
+                }
+                if kind == "reg" || decl["element"]["kind"] == "probe" {
+                    return Err(Error::msg("invalid probe declaration"));
+                }
+                let data = self.declare(path, &decl["element"], kind, top, flip)?;
+                Ok(View::Probe(Rc::new(data)))
+            }
             "bundle" => {
                 let mut fields = Vec::new();
                 for field in array(decl, "fields")? {

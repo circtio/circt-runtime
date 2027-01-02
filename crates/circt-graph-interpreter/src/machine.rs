@@ -65,6 +65,7 @@ impl Bank {
 #[derive(Debug)]
 pub(crate) enum Expr {
     Source,
+    Reference(Id),
     Net(Vec<Drive>),
     Prim(Prim),
     Select(Id, Box<[Id]>),
@@ -74,6 +75,7 @@ impl Expr {
     pub fn for_each_input(&self, mut f: impl FnMut(Id)) {
         match self {
             Self::Source => {}
+            Self::Reference(src) => f(*src),
             Self::Net(drivers) => {
                 for d in drivers {
                     for test in &d.guards {
@@ -189,6 +191,7 @@ impl Machine {
     fn eval(&self, id: Id) -> Word {
         match &self.exprs[id] {
             Expr::Source => unreachable!(),
+            Expr::Reference(src) => self.values[*src].clone(),
             Expr::Net(drivers) => self.drive(id, drivers, &Word::X),
             Expr::Prim(p) => p.run(&self.values, &self.types, self.types[id]),
             Expr::Select(index, entries) => self.values[*index]

@@ -11,6 +11,7 @@ use std::rc::Rc;
 
 mod connections;
 mod resolve;
+mod services;
 mod views;
 
 use connections::statements;
@@ -24,8 +25,8 @@ struct Graph<'a> {
     fragment: bool,
     #[serde(borrow)]
     modules: Vec<Block<'a>>,
-    #[serde(rename = "layers")]
-    _layers: Option<serde::de::IgnoredAny>,
+    #[serde(default)]
+    layers: Vec<services::Layer>,
 }
 
 #[derive(Deserialize)]
@@ -60,6 +61,7 @@ pub(crate) fn build(source: &str) -> Result<Machine> {
         .ok_or_else(|| Error::msg(format!("unknown top module {}", graph.top)))?;
     let mut b = Builder {
         modules: graph.modules,
+        layers: services::layers(graph.layers)?,
         names,
         active: HashSet::new(),
         machine: Machine::default(),
@@ -76,6 +78,7 @@ pub(crate) fn build(source: &str) -> Result<Machine> {
 
 struct Builder<'a> {
     modules: Vec<Block<'a>>,
+    layers: HashSet<String>,
     names: HashMap<String, usize>,
     active: HashSet<usize>,
     machine: Machine,
@@ -100,6 +103,7 @@ enum View {
     },
     Bundle(Rc<Vec<Field>>),
     Vector(Rc<Vec<View>>),
+    Probe(Rc<View>),
     Bank(Id),
     Void,
 }
@@ -251,7 +255,7 @@ impl Builder<'_> {
             let op = text(&item, "op")?;
             let named = matches!(
                 op,
-                "input" | "output" | "wire" | "reg" | "node" | "instance" | "memory"
+                "input" | "output" | "wire" | "reg" | "node" | "instance" | "choice" | "memory"
             );
             let name = if named { text(&item, "name")? } else { "" };
             if named {
@@ -261,7 +265,7 @@ impl Builder<'_> {
                 }
             }
             // Descend before allocating the expression binder's stack frame.
-            let result = if op == "instance" {
+            let result = if matches!(op, "instance" | "choice") {
                 self.child(&item, &format!("{path}{name}."), depth + 1)
             } else {
                 self.bind(&item, &views, path, depth, name)
@@ -300,8 +304,15 @@ impl Builder<'_> {
                 self.machine.add_cell(id, Control::Latch);
             }
         }
-        statements(&mut self.machine, &views, &module.body, &mut Vec::new())
-            .map_err(|e| Error::msg(format!("module {}: {e}", module.name)))?;
+        statements(
+            &mut self.machine,
+            &views,
+            &module.body,
+            &mut Vec::new(),
+            &self.layers,
+            "",
+        )
+        .map_err(|e| Error::msg(format!("module {}: {e}", module.name)))?;
         self.active.remove(&m);
         Ok(View::Bundle(Rc::new(ports)))
     }
@@ -312,6 +323,9 @@ impl Builder<'_> {
             .names
             .get(module)
             .ok_or_else(|| Error::msg(format!("unknown child module {module}")))?;
+        if item["op"] == "choice" {
+            self.check_choice(item, child)?;
+        }
         if let Some(params) = item.get("parameters") {
             for (key, value) in params
                 .as_object()
@@ -366,7 +380,7 @@ impl Builder<'_> {
                     } else {
                         Some((id("reset")?, view("init")?))
                     };
-                    v.register_slots(reset.map(|(_, init)| init), &mut slots)?;
+                    v.paired_slots(reset.map(|(_, init)| init), &mut slots)?;
                     let preset = if item["preset"].is_null() {
                         None
                     } else {
@@ -420,6 +434,11 @@ impl Builder<'_> {
                 v.map(&mut |slot, _| Ok(View::leaf(slot, false)))
             }
             "domain_cast" => view("arg")?.map(&mut |slot, _| Ok(View::leaf(slot, false))),
+            "probe" => {
+                services::read_only(item)?;
+                Ok(View::Probe(Rc::new(view("arg")?.immutable()?)))
+            }
+            "read_probe" => view("arg")?.probe_data()?.immutable(),
             "prim" => {
                 let name = text(item, "name")?;
                 let args = array(item, "args")?

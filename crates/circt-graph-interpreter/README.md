@@ -65,11 +65,18 @@ out-of-range read is unknown. Same-address clocked reads use the declared
 different values to one word produce an unknown word. Image-backed vector
 stores have ordered writes.
 
-A session needs a complete elaboration and concrete implementations for
-reachable modules. It rejects compiler fragments, unresolved widths, implicit
+A session follows the selected module on each instance choice and checks
+alternative interfaces. The frontend selects layers during elaboration.
+The interpreter evaluates the layer blocks included in the graph. Read-only
+probes track the referenced value, including bundle fields and vector lanes.
+
+Provide a complete elaboration and concrete implementations for reachable
+modules. The interpreter rejects compiler fragments, unresolved widths, implicit
 combinational cycles, recursive instantiation, hierarchies deeper than 128
-levels, external modules, analog connections, probes, verification directives
-and other unsupported operations. Diagnostics include source locations when
+levels, external modules, analog connections, writable probes, force and
+release, raw verification directives and other unsupported operations.
+The Ruby test harness uses hardware monitor outputs to sample checks.
+Diagnostics include source locations when
 available. The simulator consumes digital hardware and explicit latch
 annotations. It ignores non-hardware metadata such as object properties.
 

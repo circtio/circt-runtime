@@ -46,6 +46,11 @@ impl Builder<'_> {
         let types = &m.types;
         Ok(match &m.exprs[id] {
             Expr::Source | Expr::Read(_) => decl,
+            Expr::Reference(src) if decl.width == INFER => Ty {
+                width: types[*src].width,
+                ..decl
+            },
+            Expr::Reference(_) => decl,
             Expr::Prim(p) => p.infer(types)?,
             Expr::Select(_, entries) => {
                 let mut out = types[entries[0]];
@@ -99,6 +104,9 @@ impl Builder<'_> {
             }
         }
         match &m.exprs[id] {
+            Expr::Reference(src) if m.types[id] != m.types[*src] => {
+                return Err(Error::msg("probe type mismatch"));
+            }
             Expr::Net(drivers) => {
                 for d in drivers {
                     for &guard in &d.guards {
