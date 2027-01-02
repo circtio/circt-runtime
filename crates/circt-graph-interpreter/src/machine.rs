@@ -2,6 +2,7 @@
 //! slots, while each instance's state, memory and sampled clocks are distinct.
 use crate::events::Events;
 use crate::value::{Id, Kind, Prim, Ty, Word};
+use crate::verify::{Check, Queue};
 use crate::{Error, MemoryInfo, Result, SignalInfo};
 use std::collections::{BTreeMap, HashMap};
 
@@ -132,6 +133,8 @@ pub(crate) struct Machine {
     pub levels: Vec<u8>,
     pub order: Vec<Id>,
     pub events: Events,
+    pub checks: Vec<Check>,
+    pub queue: Queue,
     pub transparent: Vec<usize>,
     dirty: bool,
     updates: Vec<(Id, Word)>,
@@ -140,6 +143,7 @@ pub(crate) struct Machine {
 
 impl Machine {
     pub fn clear(&mut self) -> Result<()> {
+        self.queue = Queue::default();
         for &id in &self.inputs {
             self.values[id] = Word::ZERO;
         }
@@ -260,7 +264,7 @@ impl Machine {
         }
         Err(Error::msg("asynchronous feedback did not settle"))
     }
-    fn rises(&self, clk: Id) -> bool {
+    pub fn rises(&self, clk: Id) -> bool {
         self.levels[clk] == 0 && self.values[clk] == Word::ONE
     }
     fn collect_writes(&mut self) {
@@ -317,6 +321,9 @@ impl Machine {
         // First sample all next states from the *same* settled frame, across
         // every child and clock. No write is visible until sampling finishes.
         if commit {
+            if !self.checks.is_empty() {
+                self.observe()?;
+            }
             self.collect_writes();
             for cell in &self.cells {
                 let next = match cell.control {
@@ -393,6 +400,7 @@ impl Machine {
             }
         }
         self.clocks.extend(self.writes.iter().map(|p| p.port.clock));
+        self.clocks.extend(self.checks.iter().map(|c| c.clock));
         self.clocks.sort_unstable();
         self.clocks.dedup();
     }

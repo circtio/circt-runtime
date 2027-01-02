@@ -9,6 +9,8 @@ mod graph;
 mod machine;
 mod snapshot;
 mod value;
+mod verify;
+pub use verify::{EventKind, VerificationEvent};
 
 use machine::Machine;
 pub use num_bigint::BigInt;

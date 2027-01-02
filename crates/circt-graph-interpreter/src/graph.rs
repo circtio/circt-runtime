@@ -311,6 +311,7 @@ impl Builder<'_> {
             &mut Vec::new(),
             &self.layers,
             "",
+            path,
         )
         .map_err(|e| Error::msg(format!("module {}: {e}", module.name)))?;
         self.active.remove(&m);

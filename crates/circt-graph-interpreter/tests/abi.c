@@ -30,6 +30,37 @@ static char *reply(uint64_t session, const char *json, int success) {
     return (char *)out;
 }
 
+static uint64_t open_graph(const char *request) {
+    char *opened = reply(0, request, 1);
+    const char *prefix = "\"value\":\"";
+    char *id = strstr(opened, prefix);
+    assert(id);
+    uint64_t session = strtoumax(id + strlen(prefix), NULL, 10);
+    assert(session && circt_graph_result_size(session) == 0);
+    free(opened);
+    return session;
+}
+
+static void verify_events(void) {
+    uint64_t session = open_graph(
+        "{\"op\":\"open\",\"graph\":{\"format\":\"circt.construction.v2\","
+        "\"top\":\"Log\",\"modules\":[{\"name\":\"Log\",\"items\":["
+        "{\"op\":\"input\",\"name\":\"clk\",\"type\":{\"kind\":\"clock\"}},"
+        "{\"op\":\"literal\",\"value\":\"1\",\"type\":{\"kind\":\"bool\"}}],"
+        "\"body\":[{\"op\":\"verify\",\"kind\":\"printf\",\"clock\":0,"
+        "\"enable\":1,\"args\":[1],\"message\":\"%d\",\"name\":\"print\"}]}]}}");
+    free(reply(session, "{\"op\":\"step\",\"clocks\":[\"clk\"],\"cycles\":1}", 1));
+    const char *request = "{\"op\":\"events\"}";
+    char *data = reply(session, request, 1);
+    assert(strstr(data, "\"kind\":\"printf\"") && strstr(data, "\"args\":[\"1\"]"));
+    assert(strstr(data, "\"path\":\"print\"") && strstr(data, "\"loc\":null"));
+    free(data);
+    data = reply(session, request, 1);
+    assert(strstr(data, "\"value\":[]"));
+    free(data);
+    assert(circt_graph_release(session) == 0);
+}
+
 int main(void) {
     assert(circt_graph_abi_version() == CIRCT_GRAPH_ABI_VERSION);
     assert(circt_graph_result_size(0) == 0);
@@ -37,13 +68,8 @@ int main(void) {
     free(reply(0, "[]", 0));
     free(reply(0, "{}", 0));
     free(reply(0, "{\"op\":\"open\",\"graph\":null}", 0));
-    char *opened = reply(0, open_request, 1);
-    const char *prefix = "\"value\":\"";
-    char *id = strstr(opened, prefix);
-    assert(id);
-    uint64_t session = strtoumax(id + strlen(prefix), NULL, 10);
-    assert(session && circt_graph_result_size(session) == 0);
-    free(opened);
+    verify_events();
+    uint64_t session = open_graph(open_request);
     const char *request =
         "{\"op\":\"run\",\"inputs\":{\"a\":\"340282366920938463463374607431768211457\"},"
         "\"outputs\":[\"y\"]}";

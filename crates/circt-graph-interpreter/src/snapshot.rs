@@ -1,6 +1,7 @@
 //! Snapshots contain mutable data only. A graph identity binds slot order,
 //! widths, presets and read-only memory images to the original input.
 use crate::value::{integer, Ty, Word};
+use crate::verify::{Queue, Sample};
 use crate::{Error, Result, Session};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -16,6 +17,8 @@ struct Snapshot {
     state: Vec<Scalar>,
     initial: Vec<Scalar>,
     clocks: Vec<u8>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    events: Vec<Sample>,
     banks: Vec<Image>,
 }
 #[derive(Serialize, Deserialize)]
@@ -27,7 +30,7 @@ struct Image {
 fn format(word: &Word) -> Scalar {
     word.value().map(|n| n.to_string())
 }
-fn parse(word: Scalar, ty: Ty) -> Result<Word> {
+pub(crate) fn parse(word: Scalar, ty: Ty) -> Result<Word> {
     let Some(text) = word else {
         return Ok(Word::X);
     };
@@ -49,6 +52,7 @@ impl Session {
             state: m.cells.iter().map(|c| format(&m.values[c.slot])).collect(),
             initial: m.cells.iter().map(|c| format(&c.initial)).collect(),
             clocks: m.clocks.iter().map(|&clk| m.levels[clk]).collect(),
+            events: m.queue.samples.clone(),
             banks: m
                 .banks
                 .iter()
@@ -75,6 +79,7 @@ impl Session {
             return Err(Error::msg("snapshot does not match this graph"));
         }
         // Validate the entire payload before applying the first write.
+        let queue = Queue::restore(data.events, m)?;
         let inputs = data
             .inputs
             .into_iter()
@@ -123,6 +128,7 @@ impl Session {
         for (&clk, level) in m.clocks.iter().zip(data.clocks) {
             m.levels[clk] = level;
         }
+        m.queue = queue;
         m.recompute()
     }
 }

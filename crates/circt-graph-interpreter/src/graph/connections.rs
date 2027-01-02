@@ -8,6 +8,7 @@ pub(super) fn statements(
     guards: &mut Vec<Guard>,
     layers: &HashSet<String>,
     parent: &str,
+    instance: &str,
 ) -> Result<()> {
     for stmt in body {
         let view = |key: &str| at(views, index(&stmt[key])?);
@@ -16,6 +17,14 @@ pub(super) fn statements(
             match op {
                 "connect" => connect(machine, view("dst")?, Some(view("src")?), guards, false),
                 "define" => services::define_probe(machine, view("dst")?, view("src")?, guards),
+                "verify" => {
+                    let mut check: crate::verify::Check =
+                        serde_json::from_value(stmt.clone()).map_err(Error::json)?;
+                    check_name(&check.name)?;
+                    check.bind(instance, guards, |id| at(views, id)?.id())?;
+                    machine.checks.push(check);
+                    Ok(())
+                }
                 "layer" => {
                     let name = text(stmt, "name")?;
                     check_name(name)?;
@@ -27,13 +36,29 @@ pub(super) fn statements(
                     if !layers.contains(&path) {
                         return Err(Error::msg(format!("undeclared layer {path}")));
                     }
-                    statements(machine, views, array(stmt, "body")?, guards, layers, &path)
+                    statements(
+                        machine,
+                        views,
+                        array(stmt, "body")?,
+                        guards,
+                        layers,
+                        &path,
+                        instance,
+                    )
                 }
                 "invalidate" => connect(machine, view("dst")?, None, guards, false),
                 "when" => {
                     let cond = view("cond")?.id()?;
                     guards.push(Guard::When(cond, true));
-                    statements(machine, views, array(stmt, "then")?, guards, layers, parent)?;
+                    statements(
+                        machine,
+                        views,
+                        array(stmt, "then")?,
+                        guards,
+                        layers,
+                        parent,
+                        instance,
+                    )?;
                     guards.pop();
                     if stmt.get("otherwise").is_some() {
                         guards.push(Guard::When(cond, false));
@@ -44,6 +69,7 @@ pub(super) fn statements(
                             guards,
                             layers,
                             parent,
+                            instance,
                         )?;
                         guards.pop();
                     }

@@ -37,6 +37,7 @@ paths returned by `describe`, including dotted fields, instances and indices.
 | `step` | `clocks` path list, `cycles`, optional `inputs`, `outputs` | Named values after clock cycles |
 | `vectors` | `vectors` array of run fields without the operation name | One result per vector |
 | `batch` | Ordered `inputs` and `outputs` path lists, `rows` of input words and optional `commit` | Rows in requested output order |
+| `events` | None | Pending verification events in order, removed on read |
 | `read_memory` | `path`, `offset`, `count` | Array of words |
 | `write_memory` | `path`, `offset`, `values` array | None |
 | `read_register` | `path` | Word |
@@ -54,3 +55,32 @@ undo a run. The library never executes a Ruby or JavaScript callback.
 
 Independent sessions can run in parallel. Within a session calls serialize.
 Close sessions after use to release large graphs and memories immediately.
+
+## Verification events
+
+After a commit, step or batch, send `{"op":"events"}` to collect the
+events recorded by raw verification statements. A second read without
+another committed edge returns an empty array.
+
+```json
+{"ok":true,"value":[{"kind":"printf","path":"unit.trace","name":"trace","message":"q=%d d=%d","args":["42",null],"code":0,"loc":["counter.rb",12]}]}
+```
+
+`path` joins the instance path and check name without the top module.
+`name` is the local name. `loc` is the source file and line, or null.
+`message` is the original text. Arguments are decimal strings or null.
+`code` is a stop code from 0 to 255 and defaults to zero.
+
+* The graph samples enabled actions on rising edges, in the settled
+  pre-update frame. Evaluating without a commit emits nothing.
+* `assert` and `assume` emit on zero or unknown. `cover` emits on one.
+  `printf` and `stop` emit whenever enabled. The host decides whether to
+  print or halt. Graphs requesting file output or flushing are rejected.
+* Reset clears pending events. Snapshots save and restore the queue.
+  Drain regularly. The limit is 4,096 events or 8 MiB of text and argument
+  storage. If an edge exceeds either limit, the request fails before that
+  edge updates storage or clock history. Earlier events and earlier edges
+  in the same request remain intact. For a single edge, drain and retry
+  with `{"op":"run","commit":true}`. Before large batches, save a snapshot
+  so you can restore and replay smaller batches if needed. If one edge
+  exceeds the limit by itself, reduce the number or size of its actions.

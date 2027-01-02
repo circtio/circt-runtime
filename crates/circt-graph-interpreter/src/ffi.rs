@@ -37,6 +37,7 @@ struct Vector {
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 enum Request {
     Describe {},
+    Events {},
     Run(Vector),
     Peek {
         outputs: Vec<String>,
@@ -140,6 +141,7 @@ fn execute(session: &mut Session, request: Request) -> Result<Json> {
             }))
         }
         Request::Peek { outputs } => return sample(session, outputs),
+        Request::Events {} => return Ok(json!(session.drain_events())),
         Request::Run(vector) => return run(session, vector),
         Request::Vectors { vectors } => {
             let mut results = Vec::with_capacity(vectors.len());

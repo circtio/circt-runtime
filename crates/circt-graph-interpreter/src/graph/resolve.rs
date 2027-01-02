@@ -193,6 +193,20 @@ impl Builder<'_> {
         for write in &m.writes {
             check_port(m, write.port)?;
         }
+        for check in &m.checks {
+            check_clock(m, check.clock)?;
+            for id in std::iter::once(check.enable)
+                .chain(check.predicate)
+                .chain(check.guards.iter().map(|g| g.signal()))
+            {
+                if m.types[id].width != 1 || m.types[id].kind != Kind::Uint {
+                    return Err(Error::msg(format!(
+                        "verification {} requires a one-bit condition",
+                        check.path
+                    )));
+                }
+            }
+        }
         for (&id, info) in m.pins.iter().zip(&mut m.signals) {
             let t = m.types[id];
             info.width = t.width as usize;

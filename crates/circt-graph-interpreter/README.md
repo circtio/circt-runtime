@@ -47,9 +47,25 @@ width. Operations implementing an unknown operand AND zero return zero.
   `read_memory` and `load_memory` operate on bounded ranges of words. Writes
   through these interfaces settle their downstream signals and last until
   overwritten or reset. Read large ranges in chunks of at most 16,777,216 words.
-* `snapshot` includes inputs, storage, startup defaults, clock history and
-  sparse changes to memory. Restore it with the identical graph JSON bytes.
-  Snapshots contain no compiled code.
+* `snapshot` includes inputs, storage, startup defaults, clock history,
+  pending verification events and sparse changes to memory. Restore it with
+  the identical graph JSON bytes. Snapshots contain no compiled code.
+
+## Verification
+
+Call `Session::drain_events()` to collect raw `verify` actions. A committed
+rising edge samples enabled checks and their arguments before any register
+or memory update. Every enclosing condition must select the action.
+An assertion or assumption reports a zero or unknown predicate. A cover
+reports a one. Printf records its original format string and decimal
+arguments, including unknowns. Stop reports its exit code so the host can
+decide whether to halt. No action writes to stdout or a file.
+
+Events accumulate across commits, steps and batches until drained or
+reset. A full queue rejects the entire rising edge and preserves previous
+events. See the [ABI guide](ABI.md#verification-events) for the event
+format, queue limits and recovery. The Ruby test harness can also project
+checks into hardware monitor outputs and process those directly.
 
 ## Execution model
 
@@ -74,11 +90,10 @@ Provide a complete elaboration and concrete implementations for reachable
 modules. The interpreter rejects compiler fragments, unresolved widths, implicit
 combinational cycles, recursive instantiation, hierarchies deeper than 128
 levels, external modules, analog connections, writable probes, force and
-release, raw verification directives and other unsupported operations.
-The Ruby test harness uses hardware monitor outputs to sample checks.
-Diagnostics include source locations when
-available. The simulator consumes digital hardware and explicit latch
-annotations. It ignores non-hardware metadata such as object properties.
+release, file output, flush and other unsupported operations.
+Diagnostics include source locations when available. The simulator consumes
+digital hardware and explicit latch annotations. It ignores non-hardware
+metadata such as object properties.
 
 ## Verify
 
@@ -96,4 +111,4 @@ cargo package --locked --no-verify -p circt-graph-interpreter
 Set `CIRCT_GRAPH_VECTORS` to a fresh Ruby or JavaScript vector corpus to
 test it with `cargo test --locked -p circt-graph-interpreter --test vectors`.
 The [C test](tests/abi.c) exercises the installed header, 129-bit values,
-invalid requests and handle lifetimes.
+verification events, invalid requests and handle lifetimes.
