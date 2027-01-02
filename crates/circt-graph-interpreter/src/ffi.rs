@@ -217,7 +217,7 @@ fn malformed(error: serde_json::Error) -> Error {
 
 enum Entry {
     Session(Arc<Mutex<Session>>),
-    Result(Arc<[u8]>),
+    Result { bytes: Arc<[u8]>, opened: u64 },
 }
 
 #[derive(Default)]
@@ -245,7 +245,7 @@ fn store(entry: Entry) -> u64 {
     id
 }
 
-fn dispatch(handle: u64, bytes: &[u8]) -> Result<Json> {
+fn dispatch(handle: u64, bytes: &[u8]) -> Result<(Json, u64)> {
     if handle == 0 {
         let open: Open<'_> = serde_json::from_slice(bytes).map_err(malformed)?;
         if open.op != "open" {
@@ -267,7 +267,7 @@ fn dispatch(handle: u64, bytes: &[u8]) -> Result<Json> {
         if id == 0 {
             return Err(Error("graph handle capacity exhausted".into()));
         }
-        return Ok(Json::String(id.to_string()));
+        return Ok((Json::String(id.to_string()), id));
     }
     let session = match handles().live.get(&handle) {
         Some(Entry::Session(session)) => Arc::clone(session),
@@ -279,7 +279,7 @@ fn dispatch(handle: u64, bytes: &[u8]) -> Result<Json> {
     let mut session = session
         .lock()
         .map_err(|_| Error("graph session failed, reopen it".into()))?;
-    execute(&mut session, request)
+    Ok((execute(&mut session, request)?, 0))
 }
 
 #[no_mangle]
@@ -298,24 +298,45 @@ pub unsafe extern "C" fn circt_graph_request(session: u64, data: *const u8, len:
         // SAFETY: the caller owns the readable span. No reference is retained.
         dispatch(session, unsafe { std::slice::from_raw_parts(data, len) })
     }));
-    catch_unwind(AssertUnwindSafe(|| {
+    let opened = match &request {
+        Ok(Ok((_, id))) => *id,
+        _ => 0,
+    };
+    let result = catch_unwind(AssertUnwindSafe(|| {
         let reply = match request {
-            Ok(Ok(value)) => json!({"ok":true,"value":value}),
+            Ok(Ok((value, _))) => json!({"ok":true,"value":value}),
             Ok(Err(e)) => json!({"ok":false,"error":e.to_string()}),
             Err(_) => json!({"ok":false,"error":"unexpected graph interpreter failure"}),
         };
         match serde_json::to_vec(&reply) {
-            Ok(bytes) => store(Entry::Result(bytes.into())),
+            Ok(bytes) => store(Entry::Result {
+                bytes: bytes.into(),
+                opened,
+            }),
             Err(_) => 0,
         }
     }))
+    .unwrap_or(0);
+    if result == 0 && opened != 0 {
+        // The caller has no way to recover the session without a reply.
+        circt_graph_release(opened);
+    }
+    result
+}
+
+#[no_mangle]
+pub extern "C" fn circt_graph_result_session(id: u64) -> u64 {
+    catch_unwind(|| match handles().live.get(&id) {
+        Some(Entry::Result { opened, .. }) => *opened,
+        _ => 0,
+    })
     .unwrap_or(0)
 }
 
 #[no_mangle]
 pub extern "C" fn circt_graph_result_size(id: u64) -> usize {
     catch_unwind(|| match handles().live.get(&id) {
-        Some(Entry::Result(bytes)) => bytes.len(),
+        Some(Entry::Result { bytes, .. }) => bytes.len(),
         _ => 0,
     })
     .unwrap_or(0)
@@ -330,7 +351,7 @@ pub unsafe extern "C" fn circt_graph_result_copy(id: u64, out: *mut u8, capacity
             return 0;
         }
         let bytes = match handles().live.get(&id) {
-            Some(Entry::Result(bytes)) if bytes.len() <= capacity => Arc::clone(bytes),
+            Some(Entry::Result { bytes, .. }) if bytes.len() <= capacity => Arc::clone(bytes),
             _ => return 0,
         };
         // SAFETY: checked length and non-null destination, independent storage.

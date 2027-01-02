@@ -20,6 +20,10 @@ uint32_t circt_graph_abi_version(void);
  * serialized. A release prevents new work and lets in-flight calls finish. */
 uint64_t circt_graph_request(uint64_t session, const uint8_t *json, size_t len);
 
+/* Return the session ID in a successful open reply, or zero for all other
+ * handles. This is the same session as the JSON value. Release it once. */
+uint64_t circt_graph_result_session(uint64_t result);
+
 /* Size in bytes, excluding any NUL. Copy writes the complete JSON reply,
  * without a terminator. On a stale handle, invalid destination or short
  * buffer it writes nothing and returns zero. */

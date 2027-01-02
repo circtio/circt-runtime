@@ -23,7 +23,17 @@ static char *reply(uint64_t session, const char *json, int success) {
     assert(circt_graph_result_copy(id, out, size - 1) == 0);
     assert(out[0] == 0);
     assert(circt_graph_result_copy(id, out, size) == size);
+    uint64_t opened = circt_graph_result_session(id);
+    if (session == 0 && success) {
+        const char *prefix = "\"value\":\"";
+        const char *value = strstr((char *)out, prefix);
+        assert(value && opened && opened == strtoumax(value + strlen(prefix), NULL, 10));
+        assert(circt_graph_result_session(opened) == 0);
+    } else {
+        assert(opened == 0);
+    }
     assert(circt_graph_release(id) == 0);
+    assert(circt_graph_result_session(id) == 0);
     assert(circt_graph_result_copy(id, out, size) == 0);
     assert(circt_graph_release(id) == 1);
     assert(strstr((char *)out, success ? "\"ok\":true" : "\"ok\":false"));

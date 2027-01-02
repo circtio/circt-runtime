@@ -23,6 +23,11 @@ First pass the following request with session zero. Substitute a complete
 ```
 
 Parse the returned decimal string as an unsigned 64-bit session handle.
+Native bindings can use `circt_graph_result_session(result)` before releasing
+the reply to record ownership even if the caller exits during JSON decoding.
+This returns the same handle and creates no additional session. A failed
+open, another operation or a stale result returns zero.
+
 Optional `registers` and `memories` maps seed named registers and entire
 banks before the first evaluation and subsequent resets. Pass an integer
 signal value as a signed decimal **string**, or null for an unknown word.
