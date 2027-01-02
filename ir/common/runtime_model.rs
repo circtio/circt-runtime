@@ -445,6 +445,54 @@ impl ModuleIR {
         Ok(())
     }
 
+    /// Preserve writable storage for top-level observables independently of
+    /// generated register names. Follow only full-width, direct copies in
+    /// the verified model's combinational evaluation order.
+    pub(crate) fn output_registers(
+        &self,
+        indices: &HashMap<String, usize>,
+        widths: &[usize],
+    ) -> HashMap<String, usize> {
+        if self.regs.is_empty() {
+            return HashMap::new();
+        }
+        let mut roots = vec![None; widths.len()];
+        for reg in &self.regs {
+            let id = indices[&reg.name];
+            roots[id] = Some(id);
+        }
+        let mut driven = vec![false; widths.len()];
+        for assign in &self.assigns {
+            let dst = indices[&assign.target];
+            if driven[dst] {
+                roots[dst] = None;
+                continue;
+            }
+            driven[dst] = true;
+            let mut expr = &assign.expr;
+            let mut remaining = self.exprs.len();
+            while let ExprDef::ExprRef { id, width } = expr {
+                if remaining == 0 || *width != widths[dst] {
+                    break;
+                }
+                remaining -= 1;
+                let Some(next) = self.exprs.get(*id) else { break };
+                expr = next;
+            }
+            if let ExprDef::Signal { name, width } = expr {
+                let src = indices[name];
+                if *width == widths[src] && *width == widths[dst] {
+                    roots[dst] = roots[src];
+                }
+            }
+        }
+        self.ports
+            .iter()
+            .filter(|p| p.direction == Direction::Out)
+            .filter_map(|p| Some((p.name.clone(), roots[indices[&p.name]]?)))
+            .collect()
+    }
+
     pub(crate) fn expr_ref_use_counts(&self) -> Vec<usize> {
         let mut counts = vec![0usize; self.exprs.len()];
 
@@ -1006,6 +1054,34 @@ impl WordAnalysis<'_> {
 mod clock_tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn writable_outputs_follow_only_direct_register_aliases() {
+        let mut ir: ModuleIR = serde_json::from_value(json!({
+            "name": "exposed", "ports": [
+                {"name": "pc_out", "direction": "out", "width": 16},
+                {"name": "low", "direction": "out", "width": 8},
+                {"name": "inv", "direction": "out", "width": 16}
+            ],
+            "nets": [{"name": "child", "width": 16}],
+            "regs": [{"name": "unrelated_generated_name", "width": 16}],
+            "processes": [],
+            "assigns": [
+                {"target":"child", "expr":{"kind":"signal","name":"unrelated_generated_name","width":16}},
+                {"target":"pc_out", "expr":{"kind":"expr_ref","id":0,"width":16}},
+                {"target":"low", "expr":{"kind":"signal","name":"child","width":16}},
+                {"target":"inv", "expr":{"kind":"unary_op","op":"~","width":16,
+                                         "operand":{"kind":"signal","name":"child","width":16}}}
+            ],
+            "exprs": [{"kind":"signal","name":"child","width":16}]
+        })).unwrap();
+        let names = ["pc_out", "low", "inv", "child", "unrelated_generated_name"];
+        let indices = names.iter().enumerate().map(|(i, n)| (n.to_string(), i)).collect();
+        let widths = [16, 8, 16, 16, 16];
+        assert_eq!(ir.output_registers(&indices, &widths), HashMap::from([("pc_out".into(), 4)]));
+        ir.assigns.push(ir.assigns[1].clone());
+        assert!(ir.output_registers(&indices, &widths).is_empty());
+    }
 
     #[test]
     fn only_unconditional_clock_copies_allow_settled_pulses() {

@@ -137,9 +137,7 @@ pub struct RiscvExtension {
     data_ptw_addr0_idx: usize,
     data_ptw_pte1_idx: usize,
     data_ptw_pte0_idx: usize,
-    pc_idx: usize,
-    pc_reg_pc_idx: usize,
-    debug_pc_idx: usize,
+    pc_idx: Option<usize>,
     reset_vector: u32,
 
     ext_irq_software: bool,
@@ -239,9 +237,7 @@ impl RiscvExtension {
             data_ptw_addr0_idx: idx(n, "data_ptw_addr0"),
             data_ptw_pte1_idx: idx(n, "data_ptw_pte1"),
             data_ptw_pte0_idx: idx(n, "data_ptw_pte0"),
-            pc_idx: idx_opt(n, "pc"),
-            pc_reg_pc_idx: idx_opt(n, "pc_reg__pc"),
-            debug_pc_idx: idx_opt(n, "debug_pc"),
+            pc_idx: core.output_registers.get("debug_pc").copied(),
             reset_vector: 0,
 
             ext_irq_software: false,
@@ -1664,10 +1660,9 @@ impl RiscvExtension {
     }
 
     fn apply_reset_vector(&self, core: &mut CoreSimulator) {
-        let value = self.reset_vector as u64;
-        self.set_signal(core, self.pc_idx, value);
-        self.set_signal(core, self.pc_reg_pc_idx, value);
-        self.set_signal(core, self.debug_pc_idx, value);
+        if let Some(idx) = self.pc_idx {
+            core.poke_by_idx(idx, u64::from(self.reset_vector));
+        }
     }
 }
 
@@ -1692,10 +1687,6 @@ fn init_inst_mem_with_nops(len: usize) -> Vec<u8> {
 
 fn idx(name_to_idx: &HashMap<String, usize>, name: &str) -> usize {
     *name_to_idx.get(name).unwrap_or(&0)
-}
-
-fn idx_opt(name_to_idx: &HashMap<String, usize>, name: &str) -> usize {
-    name_to_idx.get(name).copied().unwrap_or(usize::MAX)
 }
 
 fn wrap_index(len: usize, addr: usize) -> usize {

@@ -137,6 +137,7 @@ pub struct CoreSimulator {
     pub widths: Vec<usize>,
     /// Signal name to index mapping
     pub name_to_idx: HashMap<String, usize>,
+    pub output_registers: HashMap<String, usize>,
     /// Direct incoming reference count for each compact expr id
     pub expr_ref_use_counts: Vec<usize>,
     /// Approximate compact expr complexity, capped for selective materialization.
@@ -435,6 +436,7 @@ impl CoreSimulator {
             memory_name_to_idx.insert(mem.name.clone(), idx);
         }
 
+        let output_registers = ir.output_registers(&name_to_idx, &widths);
         Self::resolve_signal_indices_in_ir(&mut ir, &name_to_idx);
         let expr_ref_use_counts = ir.expr_ref_use_counts();
         let expr_ref_complexities = Self::compute_expr_ref_complexities(&ir);
@@ -485,6 +487,7 @@ impl CoreSimulator {
             compiled_overwide_signal_ptrs,
             widths,
             name_to_idx,
+            output_registers,
             expr_ref_use_counts,
             expr_ref_complexities,
             runtime_expr_cache: RefCell::new(RuntimeExprEvalCache::new(expr_count)),

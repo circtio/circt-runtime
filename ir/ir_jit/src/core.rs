@@ -41,6 +41,7 @@ pub struct CoreSimulator {
     pub widths: Vec<usize>,
     /// Signal name to index mapping
     pub name_to_idx: HashMap<String, usize>,
+    pub output_registers: HashMap<String, usize>,
     /// Input names
     pub input_names: Vec<String>,
     /// Output names
@@ -142,6 +143,7 @@ impl CoreSimulator {
             }
         }
 
+        let output_registers = ir.output_registers(&name_to_idx, &widths);
         let signal_count = signals.len();
 
         // Collect sequential assignments with clock domain information
@@ -247,6 +249,7 @@ impl CoreSimulator {
             wide_signals,
             widths,
             name_to_idx,
+            output_registers,
             input_names,
             output_names,
             signal_count,

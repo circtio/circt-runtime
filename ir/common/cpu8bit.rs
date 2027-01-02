@@ -32,10 +32,7 @@ impl Cpu8BitExtension {
             mem_data_out_idx: *name_to_idx.get("mem_data_out").unwrap_or(&0),
             mem_write_en_idx: *name_to_idx.get("mem_write_en").unwrap_or(&0),
             clk_idx: *name_to_idx.get("clk").unwrap_or(&0),
-            pc_idx: name_to_idx
-                .get("pc_reg__q_q")
-                .or_else(|| name_to_idx.get("pc_reg__q"))
-                .copied(),
+            pc_idx: core.output_registers.get("pc_out").copied(),
             reset_vector: 0,
         }
     }
