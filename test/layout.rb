@@ -60,7 +60,7 @@ packages.each do |package|
     raise "target outside the runtime workspace: #{source}" unless source.start_with?(File.realpath(runtime) + '/')
   end
 end
-expected = %w[circt-runtime circt-plan circt-trace circt-interpreter circt-jit circt-compiler circt-gates circt-ffi circt-wasm]
+expected = %w[circt-runtime circt-plan circt-trace circt-interpreter circt-graph-interpreter circt-jit circt-compiler circt-gates circt-ffi circt-wasm]
 names = packages.map { |entry| entry.fetch('name') }
 raise "unexpected packages: #{names.inspect}" unless names.sort == expected.sort
 

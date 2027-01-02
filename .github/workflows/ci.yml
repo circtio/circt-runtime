@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, codex/single-ruby-elaboration, codex/native-core]
+    branches: [main, codex/portable-graph, codex/single-ruby-elaboration, codex/native-core]
   pull_request:
   workflow_dispatch:
 
@@ -30,6 +30,10 @@ jobs:
         run: |
           cargo test --locked --workspace
           cargo build --locked --workspace
+          cc -std=c11 -Wall -Werror -Icrates/circt-graph-interpreter/include crates/circt-graph-interpreter/tests/abi.c \
+            -Ltarget/debug -lcirct_graph_interpreter -o target/abi-check
+          LD_LIBRARY_PATH=target/debug target/abi-check
+          cargo package --locked --offline -p circt-graph-interpreter
           cargo test --locked -p circt-gates --features jit
           cargo test --locked -p circt-gates --features compiler
           cargo run --locked --example check -- --expect-kind 1 target/debug/libir_interpreter.so

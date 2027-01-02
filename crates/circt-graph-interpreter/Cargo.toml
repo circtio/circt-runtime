@@ -1,0 +1,18 @@
+[package]
+name = "circt-graph-interpreter"
+description = "In-process simulation of typed CIRCT construction graphs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+num-bigint = "0.4.8"
+num-traits = "0.2"
+serde.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
+sha2 = "0.10"

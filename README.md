@@ -1,9 +1,14 @@
 # CIRCT runtime
 
-This Cargo workspace owns the Rust simulation engines and their common C ABI.
-An already lowered model runs without Ruby or an installed CIRCT compiler.
-Building a new model requires the [pinned host compiler](https://github.com/circtio/circt-host/tree/main). The host accepts MLIR
-text or bytecode and lowers it separately for the selected backend.
+This Cargo workspace owns the Rust simulation engines and their C interfaces.
+The [graph interpreter](crates/circt-graph-interpreter) accepts complete typed
+construction graphs directly from a frontend. Its in-process Rust, IRB and
+Node sessions run without a compiler or external worker.
+
+The other engines run lowered models. Building a new execution plan requires
+the [pinned host compiler](https://github.com/circtio/circt-host/tree/main).
+The host accepts MLIR text or bytecode and lowers it separately for the
+selected backend. A saved model runs without Ruby or an installed compiler.
 
 ## Packages
 
@@ -13,6 +18,7 @@ text or bytecode and lowers it separately for the selected backend.
 | circt-plan | RHDP payload, version, model ID and checksum validation |
 | circt-ffi | Dynamic loading, native context lifetime and error ownership |
 | circt-trace | VCD tracing and streaming |
+| circt-graph-interpreter | Interactive Rust session and [graph ABI](crates/circt-graph-interpreter/ABI.md) for circt.construction.v2 |
 | circt-interpreter | Interpreter shared library named ir_interpreter |
 | circt-jit | Cranelift shared library named ir_jit |
 | circt-compiler | Code generator, compiler and shared library named ir_compiler |
@@ -47,6 +53,9 @@ unexpected ID. The existing `sim_get_caps` flags describe supported operations
 and do not change. The browser ABI has no backend identity export.
 
 ## Local checks
+
+For graph-only work, run `cargo test --locked -p circt-graph-interpreter`.
+This checks the Rust API with a standalone copy of the frontend vectors.
 
 Use Rust stable. From this repository, the first two commands test the
 engines and generate their shared libraries. Use each gate feature separately
