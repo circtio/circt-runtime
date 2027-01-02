@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, codex/native-core]
+    branches: [main, codex/single-ruby-elaboration, codex/native-core]
   pull_request:
   workflow_dispatch:
 
